@@ -94,8 +94,9 @@ function Voxels({ voxels, onHover, onPick }: {
 type Burst = { id: number; cell: Cell; color: string; born: number }
 
 function BurstFx({ b, onDone }: { b: Burst; onDone: (id: number) => void }) {
-  const ring = useRef<THREE.Mesh>(null)
-  const mat = useRef<THREE.MeshBasicMaterial>(null)
+  const ring = useRef<THREE.LineSegments>(null)
+  const mat = useRef<THREE.LineBasicMaterial>(null)
+  const geo = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), [])
   useFrame(() => {
     const t = (performance.now() - b.born) / 600
     if (t >= 1) return onDone(b.id)
@@ -103,10 +104,9 @@ function BurstFx({ b, onDone }: { b: Burst; onDone: (id: number) => void }) {
     if (mat.current) mat.current.opacity = 0.9 * (1 - t)
   })
   return (
-    <mesh ref={ring} raycast={() => null} position={[b.cell.x + 0.5, b.cell.y + 0.5, b.cell.z + 0.5]}>
-      <boxGeometry args={[1, 1, 1]} />
-      <meshBasicMaterial ref={mat} color={b.color} transparent wireframe depthWrite={false} />
-    </mesh>
+    <lineSegments ref={ring} geometry={geo} raycast={() => null} position={[b.cell.x + 0.5, b.cell.y + 0.5, b.cell.z + 0.5]}>
+      <lineBasicMaterial ref={mat} color={b.color} transparent depthWrite={false} />
+    </lineSegments>
   )
 }
 
@@ -140,6 +140,7 @@ export default function App() {
   const [online, setOnline] = useState(1)
   const [feed, setFeed] = useState<FeedItem[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [spin, setSpin] = useState(true)
   const channelRef = useRef<RealtimeChannel | null>(null)
   const lastSent = useRef(0)
   const feedId = useRef(0)
@@ -292,7 +293,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Canvas shadows camera={{ position: [16, 14, 18], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
+      <Canvas shadows camera={{ position: [28, 22, 30], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
         <color attach="background" args={['#0b1020']} />
         <fog attach="fog" args={['#0b1020', 45, 110]} />
         <Stars radius={120} depth={40} count={3000} factor={4} fade speed={0.6} />
@@ -338,7 +339,7 @@ export default function App() {
         {bursts.map((b) => <BurstFx key={b.id} b={b} onDone={dropBurst} />)}
         {ghostCell && <Ghost cell={ghostCell} color={color} erase={erase} />}
         {Object.values(peers).map((p) => p.cell && <Ghost key={p.id} cell={p.cell} color={p.color} label={p.name} />)}
-        <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={90} target={[0, 4, 0]} />
+        <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={90} target={[0, 7, 0]} autoRotate={spin} autoRotateSpeed={0.7} onStart={() => setSpin(false)} />
       </Canvas>
 
       <header className="hud top">
