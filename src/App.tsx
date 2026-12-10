@@ -32,9 +32,9 @@ const myId = crypto.randomUUID()
 
 function randomStart() {
   const angle = Math.random() * Math.PI * 2
-  const dist = 30 + Math.random() * 30
-  const target: [number, number, number] = [(Math.random() - 0.5) * HALF * 0.6, 6 + Math.random() * 6, (Math.random() - 0.5) * HALF * 0.6]
-  const position: [number, number, number] = [target[0] + Math.cos(angle) * dist, 14 + Math.random() * 22, target[2] + Math.sin(angle) * dist]
+  const dist = 60 + Math.random() * 20
+  const target: [number, number, number] = [(Math.random() - 0.5) * 16, 8, (Math.random() - 0.5) * 16]
+  const position: [number, number, number] = [target[0] + Math.cos(angle) * dist, 34 + Math.random() * 14, target[2] + Math.sin(angle) * dist]
   return { position, target }
 }
 const START = randomStart()
