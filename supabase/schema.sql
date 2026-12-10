@@ -23,3 +23,4 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 grant select, insert, delete on public.voxels to anon, authenticated;
+grant select, insert, update, delete on public.voxels to service_role;
