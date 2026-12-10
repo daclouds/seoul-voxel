@@ -7,7 +7,7 @@ import QRCode from 'qrcode'
 import { keyOf, supabase, type Voxel } from './lib/supabase'
 import { LANGS, STRINGS, loadLang } from './i18n'
 
-const HALF = 32
+const HALF = 64
 const MAX_Y = 63
 const MAX_INSTANCES = 30000
 const PALETTE = ['#ff4d6d', '#ff9f1c', '#ffd60a', '#70e000', '#2ec4b6', '#00b4d8', '#4361ee', '#9d4edd', '#f72585', '#ffffff', '#8d99ae', '#2b2d42']
@@ -28,6 +28,15 @@ function loadName() {
 }
 
 const myId = crypto.randomUUID()
+
+function randomStart() {
+  const angle = Math.random() * Math.PI * 2
+  const dist = 30 + Math.random() * 30
+  const target: [number, number, number] = [(Math.random() - 0.5) * HALF * 0.6, 6 + Math.random() * 6, (Math.random() - 0.5) * HALF * 0.6]
+  const position: [number, number, number] = [target[0] + Math.cos(angle) * dist, 14 + Math.random() * 22, target[2] + Math.sin(angle) * dist]
+  return { position, target }
+}
+const START = randomStart()
 
 function Voxels({ voxels, onHover, onPick }: {
   voxels: Voxel[]
@@ -338,21 +347,21 @@ export default function App() {
 
   return (
     <div className="app">
-      <Canvas shadows camera={{ position: [30, 26, 32], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
+      <Canvas shadows camera={{ position: START.position, fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
         <color attach="background" args={['#0b1020']} />
-        <fog attach="fog" args={['#0b1020', 45, 110]} />
-        <Stars radius={120} depth={40} count={3000} factor={4} fade speed={0.6} />
-        <Sparkles count={120} scale={[60, 25, 60]} position={[0, 12, 0]} size={3} speed={0.3} color="#9fb0ff" />
+        <fog attach="fog" args={['#0b1020', 70, 220]} />
+        <Stars radius={220} depth={40} count={3000} factor={4} fade speed={0.6} />
+        <Sparkles count={360} scale={[HALF * 2, 30, HALF * 2]} position={[0, 12, 0]} size={3} speed={0.3} color="#9fb0ff" />
         <hemisphereLight args={['#bcd4ff', '#1a1030', 0.7]} />
         <directionalLight
-          position={[20, 35, 12]}
+          position={[40, 70, 24]}
           intensity={2.2}
           castShadow
           shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-40}
-          shadow-camera-right={40}
-          shadow-camera-top={40}
-          shadow-camera-bottom={-40}
+          shadow-camera-left={-HALF}
+          shadow-camera-right={HALF}
+          shadow-camera-top={HALF}
+          shadow-camera-bottom={-HALF}
         />
         <mesh
           rotation-x={-Math.PI / 2}
@@ -377,14 +386,14 @@ export default function App() {
           cellColor="#26305a"
           sectionSize={8}
           sectionColor="#4b5bd6"
-          fadeDistance={90}
+          fadeDistance={200}
           infiniteGrid={false}
         />
         <Voxels voxels={shown ?? voxels} onHover={onHover} onPick={onPick} />
         {bursts.map((b) => <BurstFx key={b.id} b={b} onDone={dropBurst} />)}
         {ghostCell && <Ghost cell={ghostCell} color={color} erase={erase} />}
         {Object.values(peers).map((p) => p.cell && <Ghost key={p.id} cell={p.cell} color={p.color} label={p.name} />)}
-        <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={90} target={[0, 9, 0]} autoRotate={spin} autoRotateSpeed={0.7} onStart={() => setSpin(false)} />
+        <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={170} target={START.target} autoRotate={spin} autoRotateSpeed={0.7} onStart={() => setSpin(false)} />
       </Canvas>
 
       <header className="hud top">

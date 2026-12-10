@@ -1,7 +1,7 @@
 create table if not exists public.voxels (
-  x int not null check (x between -32 and 31),
+  x int not null check (x between -64 and 63),
   y int not null check (y between 0 and 63),
-  z int not null check (z between -32 and 31),
+  z int not null check (z between -64 and 63),
   color text not null check (color ~ '^#[0-9a-fA-F]{6}$'),
   author text not null default '익명' check (char_length(author) <= 24),
   created_at timestamptz not null default now(),
