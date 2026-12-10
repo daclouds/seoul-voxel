@@ -375,15 +375,15 @@ export default function App() {
   const takePostcard = useCallback(async () => {
     const canvas = document.querySelector('canvas')
     if (!canvas || !uid) return
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.85))
     if (!blob) return
-    const { error } = await supabase.storage.from('postcards').upload(`${uid}-${Date.now()}.png`, blob, { contentType: 'image/png' })
+    const { error } = await supabase.storage.from('postcards').upload(`${uid}-${Date.now()}.jpg`, blob, { contentType: 'image/jpeg' })
     say(error ? t.aiFail : t.saved)
   }, [uid, say, t])
 
   const openGallery = useCallback(async () => {
     const { data } = await supabase.storage.from('postcards').list('', { limit: 24, sortBy: { column: 'created_at', order: 'desc' } })
-    setGallery((data ?? []).filter((f) => f.name.endsWith('.png')).map((f) => supabase.storage.from('postcards').getPublicUrl(f.name).data.publicUrl))
+    setGallery((data ?? []).filter((f) => /\.(png|jpg)$/.test(f.name)).map((f) => supabase.storage.from('postcards').getPublicUrl(f.name).data.publicUrl))
   }, [])
 
   useEffect(() => {
