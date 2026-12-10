@@ -5,6 +5,10 @@ html, body, #root { margin: 0; height: 100%; background: #0b1020; color: #e8ecff
 .hud > * { pointer-events: auto; }
 .top { top: 16px; left: 16px; max-width: min(460px, calc(100vw - 32px)); padding: 14px 18px; border-radius: 16px; background: rgba(14, 20, 44, 0.72); backdrop-filter: blur(10px); border: 1px solid rgba(120, 140, 255, 0.25); }
 .top h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -0.5px; background: linear-gradient(90deg, #ff4d6d, #ffd60a, #2ec4b6, #9d4edd); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lang { display: inline-flex; padding: 2px; border-radius: 999px; background: #10173a; border: 1px solid #34407a; }
+.lang button { border: 0; padding: 4px 10px; border-radius: 999px; background: transparent; color: #9fb0ff; font: inherit; font-size: 12px; cursor: pointer; }
+.lang button.active { background: #4b5bd6; color: #fff; }
 .top p { margin: 0 0 10px; font-size: 14px; line-height: 1.45; color: #c6cdf5; }
 .stats { display: flex; gap: 14px; font-size: 13px; color: #9fb0ff; flex-wrap: wrap; }
 .stats span { display: inline-flex; align-items: center; gap: 6px; }

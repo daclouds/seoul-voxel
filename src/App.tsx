@@ -5,23 +5,24 @@ import * as THREE from 'three'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import QRCode from 'qrcode'
 import { keyOf, supabase, type Voxel } from './lib/supabase'
+import { LANGS, STRINGS, loadLang } from './i18n'
 
 const HALF = 32
 const MAX_Y = 63
 const MAX_INSTANCES = 30000
 const PALETTE = ['#ff4d6d', '#ff9f1c', '#ffd60a', '#70e000', '#2ec4b6', '#00b4d8', '#4361ee', '#9d4edd', '#f72585', '#ffffff', '#8d99ae', '#2b2d42']
-const NICKS = ['호랑이', '까치', '해치', '수달', '고양이', '너구리', '두루미', '판다', '여우', '부엉이']
 
 type Cell = { x: number; y: number; z: number }
 type Peer = { id: string; name: string; color: string; cell: Cell | null; at: number }
-type FeedItem = { id: number; text: string; color: string }
+type FeedItem = { id: number; author: string; color: string }
 
 const inBounds = (c: Cell) => c.x >= -HALF && c.x < HALF && c.z >= -HALF && c.z < HALF && c.y >= 0 && c.y <= MAX_Y
 
 function loadName() {
   const saved = localStorage.getItem('voxel-name')
   if (saved) return saved
-  const n = `${NICKS[Math.floor(Math.random() * NICKS.length)]}${Math.floor(Math.random() * 90 + 10)}`
+  const nicks = STRINGS[loadLang()].nicks
+  const n = `${nicks[Math.floor(Math.random() * nicks.length)]}${Math.floor(Math.random() * 90 + 10)}`
   localStorage.setItem('voxel-name', n)
   return n
 }
@@ -143,6 +144,8 @@ export default function App() {
   const [loaded, setLoaded] = useState(false)
   const [spin, setSpin] = useState(true)
   const [qr, setQr] = useState<string | null>(null)
+  const [lang, setLang] = useState(loadLang)
+  const t = STRINGS[lang]
   const [replay, setReplay] = useState<Voxel[] | null>(null)
   const [replayN, setReplayN] = useState(0)
   const startReplay = useCallback(async () => {
@@ -191,15 +194,21 @@ export default function App() {
 
   const commit = useCallback(() => setVoxels(Array.from(map.current.values())), [])
 
-  const pushFeed = useCallback((text: string, c: string) => {
+  const pushFeed = useCallback((author: string, c: string) => {
     feedId.current += 1
     const id = feedId.current
-    setFeed((f) => [{ id, text, color: c }, ...f].slice(0, 5))
+    setFeed((f) => [{ id, author, color: c }, ...f].slice(0, 5))
   }, [])
 
   useEffect(() => {
     localStorage.setItem('voxel-name', name)
   }, [name])
+
+  useEffect(() => {
+    localStorage.setItem('voxel-lang', lang)
+    document.documentElement.lang = lang
+    document.title = t.title
+  }, [lang, t])
 
   useEffect(() => {
     let cancelled = false
@@ -226,7 +235,7 @@ export default function App() {
         map.current.set(k, v)
         commit()
         if (!existed) {
-          pushFeed(`${v.author}님이 블록을 쌓았어요`, v.color)
+          pushFeed(v.author, v.color)
           addBurst(v, v.color)
         }
       })
@@ -279,7 +288,7 @@ export default function App() {
     if (!inBounds(cell)) return
     const k = keyOf(cell)
     if (map.current.has(k)) return
-    const v: Voxel = { ...cell, color, author: name.slice(0, 24) || '익명' }
+    const v: Voxel = { ...cell, color, author: name.slice(0, 24) || t.anon }
     map.current.set(k, v)
     commit()
     addBurst(cell, color)
@@ -288,7 +297,7 @@ export default function App() {
       map.current.delete(k)
       commit()
     }
-  }, [color, name, commit, addBurst])
+  }, [color, name, commit, addBurst, t])
 
   const remove = useCallback(async (cell: Cell) => {
     const k = keyOf(cell)
@@ -379,43 +388,50 @@ export default function App() {
       </Canvas>
 
       <header className="hud top">
-        <h1>Seoul Voxel</h1>
-        <p>서울 빌더데이 참가자들이 <b>실시간으로 함께 쌓는</b> 3D 월드. 클릭해서 블록을 놓아보세요.</p>
+        <div className="title-row">
+          <h1>Seoul Voxel</h1>
+          <div className="lang" role="group" aria-label="Language">
+            {LANGS.map((l) => (
+              <button key={l.id} className={l.id === lang ? 'active' : ''} onClick={() => setLang(l.id)}>{l.label}</button>
+            ))}
+          </div>
+        </div>
+        <p>{t.tagline[0]}<b>{t.tagline[1]}</b>{t.tagline[2]}</p>
         <div className="stats">
-          <span><i className="dot live" />{online}명 접속 중</span>
-          <span>{voxels.length.toLocaleString()} 블록</span>
-          <span>{builders} 빌더</span>
+          <span><i className="dot live" />{t.online(online)}</span>
+          <span>{t.blocks(voxels.length.toLocaleString())}</span>
+          <span>{t.builders(builders)}</span>
         </div>
       </header>
 
       <aside className="hud feed">
         {feed.map((f) => (
-          <div key={f.id} className="feed-item"><i className="dot" style={{ background: f.color }} />{f.text}</div>
+          <div key={f.id} className="feed-item"><i className="dot" style={{ background: f.color }} />{t.placed(f.author)}</div>
         ))}
       </aside>
 
       <footer className="hud bottom">
-        <input className="name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} aria-label="닉네임" />
+        <input className="name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} aria-label={t.nickname} />
         <div className="palette">
           {PALETTE.map((c) => (
             <button key={c} className={c === color && !erase ? 'swatch active' : 'swatch'} style={{ background: c }} onClick={() => { setColor(c); setErase(false) }} aria-label={c} />
           ))}
         </div>
-        <button className={erase ? 'mode erase' : 'mode'} onClick={() => setErase((x) => !x)}>{erase ? '지우개 ON' : '지우개'}</button>
-        <button className="mode" onClick={startReplay} disabled={!!replay}>{replay ? `재생 중 ${replayN}/${replay.length}` : '타임랩스'}</button>
-        <button className="mode" onClick={openQr}>QR 참여</button>
+        <button className={erase ? 'mode erase' : 'mode'} onClick={() => setErase((x) => !x)}>{erase ? t.eraserOn : t.eraser}</button>
+        <button className="mode" onClick={startReplay} disabled={!!replay}>{replay ? t.replaying(replayN, replay.length) : t.timelapse}</button>
+        <button className="mode" onClick={openQr}>{t.qr}</button>
       </footer>
       {qr && (
         <div className="modal" onClick={() => setQr(null)}>
           <div className="qr-card">
             <img src={qr} alt="QR code" />
-            <h2>폰으로 스캔하고 같이 쌓아요</h2>
+            <h2>{t.qrTitle}</h2>
             <p>{window.location.host + window.location.pathname}</p>
           </div>
         </div>
       )}
-      <div className="hint">드래그: 회전 · 휠: 확대 · 우클릭/Shift+클릭: 지우기 · 1-9: 색상</div>
-      {!loaded && <div className="loading">월드 불러오는 중…</div>}
+      <div className="hint">{t.hint}</div>
+      {!loaded && <div className="loading">{t.loading}</div>}
     </div>
   )
 }
