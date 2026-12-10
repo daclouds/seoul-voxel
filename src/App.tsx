@@ -103,7 +103,7 @@ function BurstFx({ b, onDone }: { b: Burst; onDone: (id: number) => void }) {
     if (mat.current) mat.current.opacity = 0.9 * (1 - t)
   })
   return (
-    <mesh ref={ring} position={[b.cell.x + 0.5, b.cell.y + 0.5, b.cell.z + 0.5]}>
+    <mesh ref={ring} raycast={() => null} position={[b.cell.x + 0.5, b.cell.y + 0.5, b.cell.z + 0.5]}>
       <boxGeometry args={[1, 1, 1]} />
       <meshBasicMaterial ref={mat} color={b.color} transparent wireframe depthWrite={false} />
     </mesh>
@@ -292,7 +292,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Canvas shadows camera={{ position: [22, 20, 22], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
+      <Canvas shadows camera={{ position: [16, 14, 18], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
         <color attach="background" args={['#0b1020']} />
         <fog attach="fog" args={['#0b1020', 45, 110]} />
         <Stars radius={120} depth={40} count={3000} factor={4} fade speed={0.6} />
@@ -322,7 +322,7 @@ export default function App() {
           }}
         >
           <planeGeometry args={[HALF * 2, HALF * 2]} />
-          <meshStandardMaterial color="#131a33" roughness={1} />
+          <meshStandardMaterial color="#18214a" roughness={1} />
         </mesh>
         <Grid
           position={[0, 0.01, 0]}
