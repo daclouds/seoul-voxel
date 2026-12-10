@@ -3,6 +3,7 @@ import { Grid, Html, OrbitControls, Sparkles, Stars } from '@react-three/drei'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import QRCode from 'qrcode'
 import { keyOf, supabase, type Voxel } from './lib/supabase'
 
 const HALF = 32
@@ -141,6 +142,10 @@ export default function App() {
   const [feed, setFeed] = useState<FeedItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [spin, setSpin] = useState(true)
+  const [qr, setQr] = useState<string | null>(null)
+  const openQr = useCallback(async () => {
+    setQr(await QRCode.toDataURL(window.location.href.split('#')[0], { width: 520, margin: 1, color: { dark: '#0b1020', light: '#ffffff' } }))
+  }, [])
   const channelRef = useRef<RealtimeChannel | null>(null)
   const lastSent = useRef(0)
   const feedId = useRef(0)
@@ -366,7 +371,17 @@ export default function App() {
           ))}
         </div>
         <button className={erase ? 'mode erase' : 'mode'} onClick={() => setErase((x) => !x)}>{erase ? '지우개 ON' : '지우개'}</button>
+        <button className="mode" onClick={openQr}>QR 참여</button>
       </footer>
+      {qr && (
+        <div className="modal" onClick={() => setQr(null)}>
+          <div className="qr-card">
+            <img src={qr} alt="QR code" />
+            <h2>폰으로 스캔하고 같이 쌓아요</h2>
+            <p>{window.location.host + window.location.pathname}</p>
+          </div>
+        </div>
+      )}
       <div className="hint">드래그: 회전 · 휠: 확대 · 우클릭/Shift+클릭: 지우기 · 1-9: 색상</div>
       {!loaded && <div className="loading">월드 불러오는 중…</div>}
     </div>

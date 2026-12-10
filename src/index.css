@@ -25,3 +25,8 @@ html, body, #root { margin: 0; height: 100%; background: #0b1020; color: #e8ecff
 .hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 11px; color: #6f7bb5; pointer-events: none; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; color: #9fb0ff; pointer-events: none; }
 .peer-label { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #0b1020; white-space: nowrap; pointer-events: none; }
+.modal { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(5, 8, 20, 0.7); backdrop-filter: blur(6px); cursor: pointer; }
+.qr-card { padding: 28px; border-radius: 24px; background: #fff; color: #0b1020; text-align: center; box-shadow: 0 0 80px rgba(120, 140, 255, 0.5); }
+.qr-card img { width: min(60vh, 80vw); height: auto; display: block; }
+.qr-card h2 { margin: 16px 0 4px; font-size: 24px; }
+.qr-card p { margin: 0; color: #4b5bd6; font-weight: 700; }
