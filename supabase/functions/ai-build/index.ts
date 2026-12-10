@@ -7,14 +7,38 @@ const cors = {
 }
 
 const HALF = 64
-const MAX_VOXELS = 600
+const MAX_VOXELS = 4000
 
-const SYSTEM = `You are a voxel artist. Design a small 3D voxel sculpture for the user's prompt.
-Return JSON: {"name": string, "voxels": [{"x": int, "y": int, "z": int, "c": "#rrggbb"}]}.
-Rules: x and z in 0..15, y in 0..23 (y is up, y=0 touches the ground). Use 80-${MAX_VOXELS} voxels.
-Make it recognizable, colorful, solid (no floating parts) and symmetric where it makes sense.`
+const SIZE = 24
+const SYSTEM = `You are a voxel sculptor. Compose the user's prompt from simple 3D shapes on a ${SIZE}x${SIZE} grid, y is up (0 = ground, max 30).
+Return JSON: {"name": string, "parts": [{"shape": "box"|"sphere"|"cylinder"|"cone", "x": num, "y": num, "z": num, "sx": num, "sy": num, "sz": num, "c": "#rrggbb"}]}.
+x,y,z is the bottom-center of the shape's bounding box; sx,sy,sz are its full width/height/depth in voxels. x,z within 0..${SIZE}.
+Use 6-30 parts: a big body plus details (eyes, limbs, fins, windows, roofs...). Parts may overlap; later parts paint over earlier ones.
+Keep it grounded (lowest part touches y=0), recognizable from a distance, colorful and well proportioned.`
 
-type Raw = { x: number; y: number; z: number; c: string }
+type Part = { shape: string; x: number; y: number; z: number; sx: number; sy: number; sz: number; c: string }
+
+function rasterize(parts: Part[]) {
+  const cells = new Map<string, { x: number; y: number; z: number; c: string }>()
+  for (const p of parts.slice(0, 40)) {
+    const sx = Math.max(1, Math.min(SIZE, Number(p.sx) || 1))
+    const sy = Math.max(1, Math.min(30, Number(p.sy) || 1))
+    const sz = Math.max(1, Math.min(SIZE, Number(p.sz) || 1))
+    const cx = Number(p.x) || 0, by = Number(p.y) || 0, cz = Number(p.z) || 0
+    for (let x = Math.floor(cx - sx / 2); x < Math.ceil(cx + sx / 2); x++)
+      for (let y = Math.floor(by); y < Math.ceil(by + sy); y++)
+        for (let z = Math.floor(cz - sz / 2); z < Math.ceil(cz + sz / 2); z++) {
+          const nx = (x + 0.5 - cx) / (sx / 2), ny = (y + 0.5 - by) / sy, nz = (z + 0.5 - cz) / (sz / 2)
+          const r2 = nx * nx + nz * nz
+          const ok = p.shape === 'sphere' ? r2 + (ny * 2 - 1) ** 2 <= 1
+            : p.shape === 'cylinder' ? r2 <= 1
+            : p.shape === 'cone' ? Math.sqrt(r2) <= 1 - ny
+            : true
+          if (ok && y >= 0) cells.set(`${x},${y},${z}`, { x, y, z, c: p.c })
+        }
+  }
+  return [...cells.values()]
+}
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -44,10 +68,10 @@ Deno.serve(async (req) => {
     })
     if (!ai.ok) return json({ error: `openai ${ai.status}` }, 502)
     const out = JSON.parse((await ai.json()).choices[0].message.content)
-    const raw: Raw[] = Array.isArray(out.voxels) ? out.voxels.slice(0, MAX_VOXELS) : []
+    const raw = rasterize(Array.isArray(out.parts) ? out.parts : []).slice(0, MAX_VOXELS)
 
-    const ox = Math.max(-HALF, Math.min(HALF - 16, Math.round(Number(ax) || 0) - 8))
-    const oz = Math.max(-HALF, Math.min(HALF - 16, Math.round(Number(az) || 0) - 8))
+    const ox = Math.max(-HALF, Math.min(HALF - SIZE, Math.round(Number(ax) || 0) - SIZE / 2))
+    const oz = Math.max(-HALF, Math.min(HALF - SIZE, Math.round(Number(az) || 0) - SIZE / 2))
     const seen = new Set<string>()
     const rows = raw
       .map((v) => ({ x: ox + Math.round(v.x), y: Math.round(v.y), z: oz + Math.round(v.z), color: String(v.c ?? '').toLowerCase() }))
@@ -57,12 +81,12 @@ Deno.serve(async (req) => {
       .sort((a, b) => a.y - b.y)
       .map((v) => ({ ...v, author: `AI·${who}`.slice(0, 24), owner }))
 
-    for (let i = 0; i < rows.length; i += 25) {
-      const { error } = await admin.from('voxels').upsert(rows.slice(i, i + 25), { onConflict: 'x,y,z', ignoreDuplicates: true })
+    for (let i = 0; i < rows.length; i += 200) {
+      const { error } = await admin.from('voxels').upsert(rows.slice(i, i + 200), { onConflict: 'x,y,z', ignoreDuplicates: true })
       if (error) return json({ error: error.message }, 500)
-      await new Promise((r) => setTimeout(r, 120))
+      await new Promise((r) => setTimeout(r, 150))
     }
-    return json({ name: out.name ?? text, count: rows.length, x: ox + 8, z: oz + 8 })
+    return json({ name: out.name ?? text, count: rows.length, x: ox + SIZE / 2, z: oz + SIZE / 2 })
   } catch (e) {
     return json({ error: String(e) }, 500)
   }
