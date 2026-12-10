@@ -21,3 +21,5 @@ alter table public.voxels replica identity full;
 do $$ begin
   alter publication supabase_realtime add table public.voxels;
 exception when duplicate_object then null; end $$;
+
+grant select, insert, delete on public.voxels to anon, authenticated;
