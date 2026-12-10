@@ -143,6 +143,37 @@ export default function App() {
   const [loaded, setLoaded] = useState(false)
   const [spin, setSpin] = useState(true)
   const [qr, setQr] = useState<string | null>(null)
+  const [replay, setReplay] = useState<Voxel[] | null>(null)
+  const [replayN, setReplayN] = useState(0)
+  const startReplay = useCallback(async () => {
+    const all: Voxel[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('voxels').select('x,y,z,color,author').order('created_at').range(from, from + 999)
+      if (error || !data) break
+      all.push(...(data as Voxel[]))
+      if (data.length < 1000) break
+    }
+    if (!all.length) return
+    setReplayN(0)
+    setReplay(all)
+    setSpin(true)
+  }, [])
+  useEffect(() => {
+    if (!replay) return
+    const step = Math.max(1, Math.ceil(replay.length / 240))
+    const t = setInterval(() => {
+      setReplayN((n) => {
+        if (n >= replay.length) {
+          clearInterval(t)
+          setTimeout(() => setReplay(null), 1200)
+          return n
+        }
+        return Math.min(replay.length, n + step)
+      })
+    }, 33)
+    return () => clearInterval(t)
+  }, [replay])
+  const shown = useMemo(() => (replay ? replay.slice(0, replayN) : null), [replay, replayN])
   const openQr = useCallback(async () => {
     setQr(await QRCode.toDataURL(window.location.href.split('#')[0], { width: 520, margin: 1, color: { dark: '#0b1020', light: '#ffffff' } }))
   }, [])
@@ -340,7 +371,7 @@ export default function App() {
           fadeDistance={90}
           infiniteGrid={false}
         />
-        <Voxels voxels={voxels} onHover={onHover} onPick={onPick} />
+        <Voxels voxels={shown ?? voxels} onHover={onHover} onPick={onPick} />
         {bursts.map((b) => <BurstFx key={b.id} b={b} onDone={dropBurst} />)}
         {ghostCell && <Ghost cell={ghostCell} color={color} erase={erase} />}
         {Object.values(peers).map((p) => p.cell && <Ghost key={p.id} cell={p.cell} color={p.color} label={p.name} />)}
@@ -371,6 +402,7 @@ export default function App() {
           ))}
         </div>
         <button className={erase ? 'mode erase' : 'mode'} onClick={() => setErase((x) => !x)}>{erase ? '지우개 ON' : '지우개'}</button>
+        <button className="mode" onClick={startReplay} disabled={!!replay}>{replay ? `재생 중 ${replayN}/${replay.length}` : '타임랩스'}</button>
         <button className="mode" onClick={openQr}>QR 참여</button>
       </footer>
       {qr && (
