@@ -1,5 +1,5 @@
-import { Canvas, type ThreeEvent } from '@react-three/fiber'
-import { Grid, Html, OrbitControls } from '@react-three/drei'
+import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber'
+import { Grid, Html, OrbitControls, Sparkles, Stars } from '@react-three/drei'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -91,6 +91,25 @@ function Voxels({ voxels, onHover, onPick }: {
   )
 }
 
+type Burst = { id: number; cell: Cell; color: string; born: number }
+
+function BurstFx({ b, onDone }: { b: Burst; onDone: (id: number) => void }) {
+  const ring = useRef<THREE.Mesh>(null)
+  const mat = useRef<THREE.MeshBasicMaterial>(null)
+  useFrame(() => {
+    const t = (performance.now() - b.born) / 600
+    if (t >= 1) return onDone(b.id)
+    ring.current?.scale.setScalar(1 + t * 2.5)
+    if (mat.current) mat.current.opacity = 0.9 * (1 - t)
+  })
+  return (
+    <mesh ref={ring} position={[b.cell.x + 0.5, b.cell.y + 0.5, b.cell.z + 0.5]}>
+      <boxGeometry args={[1, 1, 1]} />
+      <meshBasicMaterial ref={mat} color={b.color} transparent wireframe depthWrite={false} />
+    </mesh>
+  )
+}
+
 function Ghost({ cell, color, erase, label }: { cell: Cell; color: string; erase?: boolean; label?: string }) {
   return (
     <group position={[cell.x + 0.5, cell.y + 0.5, cell.z + 0.5]}>
@@ -125,6 +144,13 @@ export default function App() {
   const lastSent = useRef(0)
   const feedId = useRef(0)
   const map = useRef(new Map<string, Voxel>())
+  const [bursts, setBursts] = useState<Burst[]>([])
+  const addBurst = useCallback((cell: Cell, c: string) => {
+    feedId.current += 1
+    const b = { id: feedId.current, cell, color: c, born: performance.now() }
+    setBursts((bs) => [...bs.slice(-30), b])
+  }, [])
+  const dropBurst = useCallback((id: number) => setBursts((bs) => bs.filter((b) => b.id !== id)), [])
 
   const commit = useCallback(() => setVoxels(Array.from(map.current.values())), [])
 
@@ -162,7 +188,10 @@ export default function App() {
         const existed = map.current.has(k)
         map.current.set(k, v)
         commit()
-        if (!existed) pushFeed(`${v.author}님이 블록을 쌓았어요`, v.color)
+        if (!existed) {
+          pushFeed(`${v.author}님이 블록을 쌓았어요`, v.color)
+          addBurst(v, v.color)
+        }
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'voxels' }, (p) => {
         const v = p.old as Voxel
@@ -191,7 +220,7 @@ export default function App() {
       clearInterval(sweep)
       supabase.removeChannel(channel)
     }
-  }, [commit, pushFeed])
+  }, [commit, pushFeed, addBurst])
 
   const sendCursor = useCallback((cell: Cell | null) => {
     const now = Date.now()
@@ -216,12 +245,13 @@ export default function App() {
     const v: Voxel = { ...cell, color, author: name.slice(0, 24) || '익명' }
     map.current.set(k, v)
     commit()
+    addBurst(cell, color)
     const { error } = await supabase.from('voxels').insert(v)
     if (error && error.code !== '23505') {
       map.current.delete(k)
       commit()
     }
-  }, [color, name, commit])
+  }, [color, name, commit, addBurst])
 
   const remove = useCallback(async (cell: Cell) => {
     const k = keyOf(cell)
@@ -265,6 +295,8 @@ export default function App() {
       <Canvas shadows camera={{ position: [22, 20, 22], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
         <color attach="background" args={['#0b1020']} />
         <fog attach="fog" args={['#0b1020', 45, 110]} />
+        <Stars radius={120} depth={40} count={3000} factor={4} fade speed={0.6} />
+        <Sparkles count={120} scale={[60, 25, 60]} position={[0, 12, 0]} size={3} speed={0.3} color="#9fb0ff" />
         <hemisphereLight args={['#bcd4ff', '#1a1030', 0.7]} />
         <directionalLight
           position={[20, 35, 12]}
@@ -303,6 +335,7 @@ export default function App() {
           infiniteGrid={false}
         />
         <Voxels voxels={voxels} onHover={onHover} onPick={onPick} />
+        {bursts.map((b) => <BurstFx key={b.id} b={b} onDone={dropBurst} />)}
         {ghostCell && <Ghost cell={ghostCell} color={color} erase={erase} />}
         {Object.values(peers).map((p) => p.cell && <Ghost key={p.id} cell={p.cell} color={p.color} label={p.name} />)}
         <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={90} target={[0, 4, 0]} />
