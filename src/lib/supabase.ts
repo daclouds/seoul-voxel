@@ -13,6 +13,7 @@ export type Voxel = {
   z: number
   color: string
   author: string
+  owner?: string | null
 }
 
 export const keyOf = (v: { x: number; y: number; z: number }) => `${v.x},${v.y},${v.z}`

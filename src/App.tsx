@@ -1,5 +1,6 @@
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber'
 import { Grid, Html, OrbitControls, Sparkles, Stars } from '@react-three/drei'
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -14,7 +15,7 @@ const PALETTE = ['#ff4d6d', '#ff9f1c', '#ffd60a', '#70e000', '#2ec4b6', '#00b4d8
 
 type Cell = { x: number; y: number; z: number }
 type Peer = { id: string; name: string; color: string; cell: Cell | null; at: number }
-type FeedItem = { id: number; author: string; color: string }
+type FeedItem = { id: number; author: string; color: string; n: number }
 
 const inBounds = (c: Cell) => c.x >= -HALF && c.x < HALF && c.z >= -HALF && c.z < HALF && c.y >= 0 && c.y <= MAX_Y
 
@@ -37,6 +38,16 @@ function randomStart() {
   return { position, target }
 }
 const START = randomStart()
+
+function randomSpot(taken: Map<string, Voxel>): Cell {
+  for (let i = 0; i < 40; i++) {
+    const x = Math.round((Math.random() - 0.5) * (HALF * 2 - 24))
+    const z = Math.round((Math.random() - 0.5) * (HALF * 2 - 24))
+    if (Math.abs(x) < 16 && Math.abs(z) < 16) continue
+    if (!taken.has(`${x},0,${z}`)) return { x, y: 0, z }
+  }
+  return { x: 30, y: 0, z: 30 }
+}
 
 function Voxels({ voxels, onHover, onPick }: {
   voxels: Voxel[]
@@ -155,6 +166,19 @@ export default function App() {
   const [qr, setQr] = useState<string | null>(null)
   const [lang, setLang] = useState(loadLang)
   const t = STRINGS[lang]
+  const [uid, setUid] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [prompt, setPrompt] = useState('')
+  const [building, setBuilding] = useState(false)
+  const [top, setTop] = useState<{ author: string; blocks: number }[]>([])
+  const [gallery, setGallery] = useState<string[] | null>(null)
+  const controls = useRef<OrbitControlsImpl | null>(null)
+  const noticeTimer = useRef(0)
+  const say = useCallback((msg: string) => {
+    setNotice(msg)
+    clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 2600)
+  }, [])
   const [replay, setReplay] = useState<Voxel[] | null>(null)
   const [replayN, setReplayN] = useState(0)
   const startReplay = useCallback(async () => {
@@ -190,6 +214,7 @@ export default function App() {
     setQr(await QRCode.toDataURL(window.location.href.split('#')[0], { width: 520, margin: 1, color: { dark: '#0b1020', light: '#ffffff' } }))
   }, [])
   const channelRef = useRef<RealtimeChannel | null>(null)
+  const hoverRef = useRef<Cell | null>(null)
   const lastSent = useRef(0)
   const feedId = useRef(0)
   const map = useRef(new Map<string, Voxel>())
@@ -206,7 +231,10 @@ export default function App() {
   const pushFeed = useCallback((author: string, c: string) => {
     feedId.current += 1
     const id = feedId.current
-    setFeed((f) => [{ id, author, color: c }, ...f].slice(0, 5))
+    setFeed((f) => {
+      if (f[0]?.author === author) return [{ ...f[0], id, color: c, n: f[0].n + 1 }, ...f.slice(1)]
+      return [{ id, author, color: c, n: 1 }, ...f].slice(0, 5)
+    })
   }, [])
 
   useEffect(() => {
@@ -224,7 +252,7 @@ export default function App() {
     ;(async () => {
       const all: Voxel[] = []
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from('voxels').select('x,y,z,color,author').range(from, from + 999)
+        const { data, error } = await supabase.from('voxels').select('x,y,z,color,author,owner').range(from, from + 999)
         if (error || !data) break
         all.push(...(data as Voxel[]))
         if (data.length < 1000) break
@@ -234,6 +262,11 @@ export default function App() {
       commit()
       setLoaded(true)
     })()
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      const session = data.session ?? (await supabase.auth.signInAnonymously()).data.session
+      if (!cancelled) setUid(session?.user.id ?? null)
+    })
 
     const channel = supabase.channel('world', { config: { presence: { key: myId }, broadcast: { self: false } } })
     channel
@@ -290,6 +323,7 @@ export default function App() {
       return
     }
     setHover({ place, hit })
+    hoverRef.current = place
     sendCursor(erase && hit ? hit : place)
   }, [erase, sendCursor])
 
@@ -301,25 +335,63 @@ export default function App() {
     map.current.set(k, v)
     commit()
     addBurst(cell, color)
+    v.owner = uid
     const { error } = await supabase.from('voxels').insert(v)
     if (error && error.code !== '23505') {
       map.current.delete(k)
       commit()
+      say(error.code === 'P0001' ? t.tooFast : t.aiFail)
     }
-  }, [color, name, commit, addBurst, t])
+  }, [color, name, commit, addBurst, t, uid, say])
 
   const remove = useCallback(async (cell: Cell) => {
     const k = keyOf(cell)
     const prev = map.current.get(k)
     if (!prev) return
+    if (!uid || prev.owner !== uid) return say(t.notYours)
     map.current.delete(k)
     commit()
-    const { error } = await supabase.from('voxels').delete().match(cell)
-    if (error) {
+    const { data, error } = await supabase.from('voxels').delete().match(cell).select('x')
+    if (error || !data?.length) {
       map.current.set(k, prev)
       commit()
+      say(t.notYours)
     }
-  }, [commit])
+  }, [commit, uid, say, t])
+
+  const aiBuild = useCallback(async () => {
+    const text = prompt.trim()
+    if (!text || building) return
+    setBuilding(true)
+    const spot = hoverRef.current ?? randomSpot(map.current)
+    controls.current?.target.set(spot.x, 6, spot.z)
+    const { data, error } = await supabase.functions.invoke('ai-build', { body: { prompt: text, author: name, x: spot.x, z: spot.z } })
+    setBuilding(false)
+    if (error || !data?.count) return say(t.aiFail)
+    setPrompt('')
+    say(t.aiDone(data.name, data.count))
+  }, [prompt, building, name, say, t])
+
+  const takePostcard = useCallback(async () => {
+    const canvas = document.querySelector('canvas')
+    if (!canvas || !uid) return
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))
+    if (!blob) return
+    const { error } = await supabase.storage.from('postcards').upload(`${uid}-${Date.now()}.png`, blob, { contentType: 'image/png' })
+    say(error ? t.aiFail : t.saved)
+  }, [uid, say, t])
+
+  const openGallery = useCallback(async () => {
+    const { data } = await supabase.storage.from('postcards').list('', { limit: 24, sortBy: { column: 'created_at', order: 'desc' } })
+    setGallery((data ?? []).filter((f) => f.name.endsWith('.png')).map((f) => supabase.storage.from('postcards').getPublicUrl(f.name).data.publicUrl))
+  }, [])
+
+  useEffect(() => {
+    const load = () => supabase.from('leaderboard').select('author,blocks').then(({ data }) => data && setTop(data))
+    load()
+    const id = setInterval(load, 5000)
+    return () => clearInterval(id)
+  }, [])
 
   const onPick = useCallback((e: ThreeEvent<MouseEvent>, next: Cell, hit?: Cell) => {
     if (e.delta > 6) return
@@ -347,7 +419,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Canvas shadows camera={{ position: START.position, fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
+      <Canvas shadows gl={{ preserveDrawingBuffer: true }} camera={{ position: START.position, fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
         <color attach="background" args={['#0b1020']} />
         <fog attach="fog" args={['#0b1020', 70, 220]} />
         <Stars radius={220} depth={40} count={3000} factor={4} fade speed={0.6} />
@@ -393,7 +465,7 @@ export default function App() {
         {bursts.map((b) => <BurstFx key={b.id} b={b} onDone={dropBurst} />)}
         {ghostCell && <Ghost cell={ghostCell} color={color} erase={erase} />}
         {Object.values(peers).map((p) => p.cell && <Ghost key={p.id} cell={p.cell} color={p.color} label={p.name} />)}
-        <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={170} target={START.target} autoRotate={spin} autoRotateSpeed={0.7} onStart={() => setSpin(false)} />
+        <OrbitControls ref={controls} makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={170} target={START.target} autoRotate={spin} autoRotateSpeed={0.7} onStart={() => setSpin(false)} />
       </Canvas>
 
       <header className="hud top">
@@ -411,15 +483,25 @@ export default function App() {
           <span>{t.blocks(voxels.length.toLocaleString())}</span>
           <span>{t.builders(builders)}</span>
         </div>
+        {top.length > 0 && (
+          <div className="top-list">
+            <b>{t.top}</b>
+            {top.map((b, i) => <span key={b.author}>{i + 1}. {b.author} <em>{b.blocks}</em></span>)}
+          </div>
+        )}
       </header>
 
       <aside className="hud feed">
         {feed.map((f) => (
-          <div key={f.id} className="feed-item"><i className="dot" style={{ background: f.color }} />{t.placed(f.author)}</div>
+          <div key={f.id} className="feed-item"><i className="dot" style={{ background: f.color }} />{t.placed(f.author, f.n)}</div>
         ))}
       </aside>
 
       <footer className="hud bottom">
+        <form className="ai" onSubmit={(e) => { e.preventDefault(); aiBuild() }}>
+          <input value={prompt} maxLength={120} onChange={(e) => setPrompt(e.target.value)} placeholder={t.aiPlaceholder} disabled={building} />
+          <button className="mode ai-btn" disabled={building || !prompt.trim()}>{building ? t.aiBuilding : `✨ ${t.aiBuild}`}</button>
+        </form>
         <input className="name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} aria-label={t.nickname} />
         <div className="palette">
           {PALETTE.map((c) => (
@@ -429,6 +511,8 @@ export default function App() {
         <button className={erase ? 'mode erase' : 'mode'} onClick={() => setErase((x) => !x)}>{erase ? t.eraserOn : t.eraser}</button>
         <button className="mode" onClick={startReplay} disabled={!!replay}>{replay ? t.replaying(replayN, replay.length) : t.timelapse}</button>
         <button className="mode" onClick={openQr}>{t.qr}</button>
+        <button className="mode" onClick={takePostcard} disabled={!uid}>{t.postcard}</button>
+        <button className="mode" onClick={openGallery}>{t.gallery}</button>
       </footer>
       {qr && (
         <div className="modal" onClick={() => setQr(null)}>
@@ -439,6 +523,17 @@ export default function App() {
           </div>
         </div>
       )}
+      {gallery && (
+        <div className="modal" onClick={() => setGallery(null)}>
+          <div className="gallery" onClick={(e) => e.stopPropagation()}>
+            <h2>{t.galleryTitle}</h2>
+            {gallery.length ? (
+              <div className="gallery-grid">{gallery.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="" loading="lazy" /></a>)}</div>
+            ) : <p>{t.galleryEmpty}</p>}
+          </div>
+        </div>
+      )}
+      {notice && <div className="notice">{notice}</div>}
       <div className="hint">{t.hint}</div>
       {!loaded && <div className="loading">{t.loading}</div>}
     </div>

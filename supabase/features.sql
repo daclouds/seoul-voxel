@@ -36,4 +36,4 @@ drop policy if exists "postcards upload" on storage.objects;
 create policy "postcards read" on storage.objects for select to anon, authenticated
   using (bucket_id = 'postcards');
 create policy "postcards upload" on storage.objects for insert to authenticated
-  with check (bucket_id = 'postcards' and (storage.foldername(name))[1] = auth.uid()::text);
+  with check (bucket_id = 'postcards' and name like auth.uid()::text || '-%');
