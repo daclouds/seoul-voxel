@@ -1,122 +1,340 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { Canvas, type ThreeEvent } from '@react-three/fiber'
+import { Grid, Html, OrbitControls } from '@react-three/drei'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
+import type { RealtimeChannel } from '@supabase/supabase-js'
+import { keyOf, supabase, type Voxel } from './lib/supabase'
 
-function App() {
-  const [count, setCount] = useState(0)
+const HALF = 32
+const MAX_Y = 63
+const MAX_INSTANCES = 30000
+const PALETTE = ['#ff4d6d', '#ff9f1c', '#ffd60a', '#70e000', '#2ec4b6', '#00b4d8', '#4361ee', '#9d4edd', '#f72585', '#ffffff', '#8d99ae', '#2b2d42']
+const NICKS = ['호랑이', '까치', '해치', '수달', '고양이', '너구리', '두루미', '판다', '여우', '부엉이']
+
+type Cell = { x: number; y: number; z: number }
+type Peer = { id: string; name: string; color: string; cell: Cell | null; at: number }
+type FeedItem = { id: number; text: string; color: string }
+
+const inBounds = (c: Cell) => c.x >= -HALF && c.x < HALF && c.z >= -HALF && c.z < HALF && c.y >= 0 && c.y <= MAX_Y
+
+function loadName() {
+  const saved = localStorage.getItem('voxel-name')
+  if (saved) return saved
+  const n = `${NICKS[Math.floor(Math.random() * NICKS.length)]}${Math.floor(Math.random() * 90 + 10)}`
+  localStorage.setItem('voxel-name', n)
+  return n
+}
+
+const myId = crypto.randomUUID()
+
+function Voxels({ voxels, onHover, onPick }: {
+  voxels: Voxel[]
+  onHover: (c: Cell | null, hit?: Cell) => void
+  onPick: (e: ThreeEvent<MouseEvent>, cell: Cell, hit: Cell) => void
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const colors = useMemo(() => new Float32Array(MAX_INSTANCES * 3), [])
+
+  useLayoutEffect(() => {
+    const mesh = ref.current
+    if (!mesh) return
+    const m = new THREE.Matrix4()
+    const c = new THREE.Color()
+    voxels.forEach((v, i) => {
+      m.setPosition(v.x + 0.5, v.y + 0.5, v.z + 0.5)
+      mesh.setMatrixAt(i, m)
+      c.set(v.color)
+      mesh.setColorAt(i, c)
+    })
+    mesh.count = voxels.length
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    mesh.computeBoundingSphere()
+    mesh.computeBoundingBox()
+  }, [voxels])
+
+  const cellsFrom = (e: ThreeEvent<PointerEvent | MouseEvent>) => {
+    const v = voxels[e.instanceId ?? -1]
+    if (!v || !e.face) return null
+    const n = e.face.normal
+    return { hit: { x: v.x, y: v.y, z: v.z }, next: { x: v.x + Math.round(n.x), y: v.y + Math.round(n.y), z: v.z + Math.round(n.z) } }
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <instancedMesh
+      ref={ref}
+      args={[undefined, undefined, MAX_INSTANCES]}
+      castShadow
+      receiveShadow
+      frustumCulled={false}
+      onPointerMove={(e) => {
+        e.stopPropagation()
+        const r = cellsFrom(e)
+        if (r) onHover(r.next, r.hit)
+      }}
+      onPointerOut={() => onHover(null)}
+      onClick={(e) => {
+        e.stopPropagation()
+        const r = cellsFrom(e)
+        if (r) onPick(e, r.next, r.hit)
+      }}
+      onContextMenu={(e) => {
+        e.stopPropagation()
+        const r = cellsFrom(e)
+        if (r) onPick(e, r.next, r.hit)
+      }}
+    >
+      <boxGeometry args={[0.98, 0.98, 0.98]} />
+      <meshStandardMaterial roughness={0.45} metalness={0.05} />
+      <instancedBufferAttribute attach="instanceColor" args={[colors, 3]} />
+    </instancedMesh>
   )
 }
 
-export default App
+function Ghost({ cell, color, erase, label }: { cell: Cell; color: string; erase?: boolean; label?: string }) {
+  return (
+    <group position={[cell.x + 0.5, cell.y + 0.5, cell.z + 0.5]}>
+      <mesh>
+        <boxGeometry args={[1.04, 1.04, 1.04]} />
+        <meshBasicMaterial color={erase ? '#ff3355' : color} transparent opacity={erase ? 0.35 : 0.45} depthWrite={false} />
+      </mesh>
+      <lineSegments>
+        <edgesGeometry args={[new THREE.BoxGeometry(1.06, 1.06, 1.06)]} />
+        <lineBasicMaterial color={erase ? '#ff3355' : color} />
+      </lineSegments>
+      {label && (
+        <Html position={[0, 1.1, 0]} center distanceFactor={18} zIndexRange={[10, 0]}>
+          <div className="peer-label" style={{ background: color }}>{label}</div>
+        </Html>
+      )}
+    </group>
+  )
+}
+
+export default function App() {
+  const [voxels, setVoxels] = useState<Voxel[]>([])
+  const [color, setColor] = useState(PALETTE[Math.floor(Math.random() * 9)])
+  const [name, setName] = useState(loadName)
+  const [erase, setErase] = useState(false)
+  const [hover, setHover] = useState<{ place: Cell; hit?: Cell } | null>(null)
+  const [peers, setPeers] = useState<Record<string, Peer>>({})
+  const [online, setOnline] = useState(1)
+  const [feed, setFeed] = useState<FeedItem[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const channelRef = useRef<RealtimeChannel | null>(null)
+  const lastSent = useRef(0)
+  const feedId = useRef(0)
+  const map = useRef(new Map<string, Voxel>())
+
+  const commit = useCallback(() => setVoxels(Array.from(map.current.values())), [])
+
+  const pushFeed = useCallback((text: string, c: string) => {
+    feedId.current += 1
+    const id = feedId.current
+    setFeed((f) => [{ id, text, color: c }, ...f].slice(0, 5))
+  }, [])
+
+  useEffect(() => {
+    localStorage.setItem('voxel-name', name)
+  }, [name])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      const all: Voxel[] = []
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from('voxels').select('x,y,z,color,author').range(from, from + 999)
+        if (error || !data) break
+        all.push(...(data as Voxel[]))
+        if (data.length < 1000) break
+      }
+      if (cancelled) return
+      for (const v of all) map.current.set(keyOf(v), v)
+      commit()
+      setLoaded(true)
+    })()
+
+    const channel = supabase.channel('world', { config: { presence: { key: myId }, broadcast: { self: false } } })
+    channel
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'voxels' }, (p) => {
+        const v = p.new as Voxel
+        const k = keyOf(v)
+        const existed = map.current.has(k)
+        map.current.set(k, v)
+        commit()
+        if (!existed) pushFeed(`${v.author}님이 블록을 쌓았어요`, v.color)
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'voxels' }, (p) => {
+        const v = p.old as Voxel
+        if (map.current.delete(keyOf(v))) commit()
+      })
+      .on('broadcast', { event: 'cursor' }, ({ payload }) => {
+        const peer = payload as Peer
+        setPeers((ps) => ({ ...ps, [peer.id]: { ...peer, at: Date.now() } }))
+      })
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState()
+        setOnline(Object.keys(state).length || 1)
+        setPeers((ps) => Object.fromEntries(Object.entries(ps).filter(([id]) => id in state)))
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') await channel.track({ joined: Date.now() })
+      })
+    channelRef.current = channel
+
+    const sweep = setInterval(() => {
+      setPeers((ps) => Object.fromEntries(Object.entries(ps).filter(([, p]) => Date.now() - p.at < 8000)))
+    }, 2000)
+
+    return () => {
+      cancelled = true
+      clearInterval(sweep)
+      supabase.removeChannel(channel)
+    }
+  }, [commit, pushFeed])
+
+  const sendCursor = useCallback((cell: Cell | null) => {
+    const now = Date.now()
+    if (now - lastSent.current < 60) return
+    lastSent.current = now
+    channelRef.current?.send({ type: 'broadcast', event: 'cursor', payload: { id: myId, name, color, cell } })
+  }, [name, color])
+
+  const onHover = useCallback((place: Cell | null, hit?: Cell) => {
+    if (!place) {
+      setHover(null)
+      return
+    }
+    setHover({ place, hit })
+    sendCursor(erase && hit ? hit : place)
+  }, [erase, sendCursor])
+
+  const place = useCallback(async (cell: Cell) => {
+    if (!inBounds(cell)) return
+    const k = keyOf(cell)
+    if (map.current.has(k)) return
+    const v: Voxel = { ...cell, color, author: name.slice(0, 24) || '익명' }
+    map.current.set(k, v)
+    commit()
+    const { error } = await supabase.from('voxels').insert(v)
+    if (error && error.code !== '23505') {
+      map.current.delete(k)
+      commit()
+    }
+  }, [color, name, commit])
+
+  const remove = useCallback(async (cell: Cell) => {
+    const k = keyOf(cell)
+    const prev = map.current.get(k)
+    if (!prev) return
+    map.current.delete(k)
+    commit()
+    const { error } = await supabase.from('voxels').delete().match(cell)
+    if (error) {
+      map.current.set(k, prev)
+      commit()
+    }
+  }, [commit])
+
+  const onPick = useCallback((e: ThreeEvent<MouseEvent>, next: Cell, hit?: Cell) => {
+    if (e.delta > 6) return
+    const wantErase = erase || e.nativeEvent.button === 2 || e.nativeEvent.shiftKey
+    if (wantErase) {
+      if (hit) remove(hit)
+    } else {
+      place(next)
+    }
+  }, [erase, place, remove])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).tagName === 'INPUT') return
+      if (e.key === 'e' || e.key === 'E') setErase((x) => !x)
+      const n = Number(e.key)
+      if (n >= 1 && n <= 9) setColor(PALETTE[n - 1])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const builders = useMemo(() => new Set(voxels.map((v) => v.author)).size, [voxels])
+  const ghostCell = hover ? (erase ? hover.hit : hover.place) : undefined
+
+  return (
+    <div className="app">
+      <Canvas shadows camera={{ position: [22, 20, 22], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
+        <color attach="background" args={['#0b1020']} />
+        <fog attach="fog" args={['#0b1020', 45, 110]} />
+        <hemisphereLight args={['#bcd4ff', '#1a1030', 0.7]} />
+        <directionalLight
+          position={[20, 35, 12]}
+          intensity={2.2}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-40}
+          shadow-camera-right={40}
+          shadow-camera-top={40}
+          shadow-camera-bottom={-40}
+        />
+        <mesh
+          rotation-x={-Math.PI / 2}
+          receiveShadow
+          onPointerMove={(e) => {
+            e.stopPropagation()
+            onHover({ x: Math.floor(e.point.x), y: 0, z: Math.floor(e.point.z) })
+          }}
+          onPointerOut={() => setHover(null)}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (!erase) onPick(e, { x: Math.floor(e.point.x), y: 0, z: Math.floor(e.point.z) })
+          }}
+        >
+          <planeGeometry args={[HALF * 2, HALF * 2]} />
+          <meshStandardMaterial color="#131a33" roughness={1} />
+        </mesh>
+        <Grid
+          position={[0, 0.01, 0]}
+          args={[HALF * 2, HALF * 2]}
+          cellSize={1}
+          cellColor="#26305a"
+          sectionSize={8}
+          sectionColor="#4b5bd6"
+          fadeDistance={90}
+          infiniteGrid={false}
+        />
+        <Voxels voxels={voxels} onHover={onHover} onPick={onPick} />
+        {ghostCell && <Ghost cell={ghostCell} color={color} erase={erase} />}
+        {Object.values(peers).map((p) => p.cell && <Ghost key={p.id} cell={p.cell} color={p.color} label={p.name} />)}
+        <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={90} target={[0, 4, 0]} />
+      </Canvas>
+
+      <header className="hud top">
+        <h1>Seoul Voxel</h1>
+        <p>서울 빌더데이 참가자들이 <b>실시간으로 함께 쌓는</b> 3D 월드. 클릭해서 블록을 놓아보세요.</p>
+        <div className="stats">
+          <span><i className="dot live" />{online}명 접속 중</span>
+          <span>{voxels.length.toLocaleString()} 블록</span>
+          <span>{builders} 빌더</span>
+        </div>
+      </header>
+
+      <aside className="hud feed">
+        {feed.map((f) => (
+          <div key={f.id} className="feed-item"><i className="dot" style={{ background: f.color }} />{f.text}</div>
+        ))}
+      </aside>
+
+      <footer className="hud bottom">
+        <input className="name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} aria-label="닉네임" />
+        <div className="palette">
+          {PALETTE.map((c) => (
+            <button key={c} className={c === color && !erase ? 'swatch active' : 'swatch'} style={{ background: c }} onClick={() => { setColor(c); setErase(false) }} aria-label={c} />
+          ))}
+        </div>
+        <button className={erase ? 'mode erase' : 'mode'} onClick={() => setErase((x) => !x)}>{erase ? '지우개 ON' : '지우개'}</button>
+      </footer>
+      <div className="hint">드래그: 회전 · 휠: 확대 · 우클릭/Shift+클릭: 지우기 · 1-9: 색상</div>
+      {!loaded && <div className="loading">월드 불러오는 중…</div>}
+    </div>
+  )
+}
