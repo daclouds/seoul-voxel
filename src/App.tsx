@@ -293,7 +293,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Canvas shadows camera={{ position: [28, 22, 30], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
+      <Canvas shadows camera={{ position: [30, 26, 32], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
         <color attach="background" args={['#0b1020']} />
         <fog attach="fog" args={['#0b1020', 45, 110]} />
         <Stars radius={120} depth={40} count={3000} factor={4} fade speed={0.6} />
@@ -339,7 +339,7 @@ export default function App() {
         {bursts.map((b) => <BurstFx key={b.id} b={b} onDone={dropBurst} />)}
         {ghostCell && <Ghost cell={ghostCell} color={color} erase={erase} />}
         {Object.values(peers).map((p) => p.cell && <Ghost key={p.id} cell={p.cell} color={p.color} label={p.name} />)}
-        <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={90} target={[0, 7, 0]} autoRotate={spin} autoRotateSpeed={0.7} onStart={() => setSpin(false)} />
+        <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={8} maxDistance={90} target={[0, 9, 0]} autoRotate={spin} autoRotateSpeed={0.7} onStart={() => setSpin(false)} />
       </Canvas>
 
       <header className="hud top">
